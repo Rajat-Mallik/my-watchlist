@@ -1132,5 +1132,14 @@
     "poster": "",
     "rating": null,
     "year": ""
+  },
+  {
+    "id": 1797688769620,
+    "title": "Avengers: Doomsday",
+    "type": "movie",
+    "status": "Watched",
+    "poster": "https://m.media-amazon.com/images/M/MV5BZmE1ODE1ZTUtNzc4OS00NmFhLTlkMTYtOGE5OThhNTczOGIyXkEyXkFqcGc@._V1_QL75_UX380_CR0,0,380,562_.jpg",
+    "rating": 6.9,
+    "year": "2026"
   }
 ]
