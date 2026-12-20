@@ -266,6 +266,41 @@ input::placeholder{color:var(--muted)}
 .action-btn:hover{background:rgba(124,106,247,.35);border-color:var(--accent)}
 .action-btn.del:hover{background:rgba(248,113,113,.25);border-color:#f87171;color:#f87171}
 
+.action-btn.revert:hover{background:rgba(251,191,36,.2);border-color:var(--gold);color:var(--gold)}
+
+/* NOTES */
+.card{cursor:pointer}
+.card.has-note{border:1px solid var(--gold)}
+.card.has-note:hover{box-shadow:0 30px 60px rgba(0,0,0,.7),0 0 0 1px var(--gold)}
+.note-btn{
+  position:absolute;top:8px;right:8px;z-index:7;
+  width:28px;height:28px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.65);backdrop-filter:blur(4px);
+  border:1px solid rgba(255,255,255,.15);color:var(--text);
+  font-size:13px;cursor:pointer;transition:.2s;
+  opacity:0;
+}
+.card:hover .note-btn,.card.has-note .note-btn{opacity:1}
+.card.has-note .note-btn{border-color:var(--gold);color:var(--gold)}
+.note-btn:hover{background:rgba(251,191,36,.25);border-color:var(--gold)}
+.note-tip{
+  position:absolute;top:42px;left:9px;right:9px;z-index:8;
+  max-height:150px;overflow-y:auto;
+  background:rgba(15,17,32,.96);border:1px solid var(--gold);
+  border-radius:10px;padding:9px 11px;font-size:11.5px;line-height:1.5;
+  color:var(--text);white-space:pre-wrap;word-wrap:break-word;
+  opacity:0;pointer-events:none;transform:translateY(-4px);transition:.2s;
+}
+.note-btn:hover + .note-tip{opacity:1;transform:translateY(0)}
+.modal textarea{
+  width:100%;min-height:140px;padding:12px 14px;border-radius:12px;
+  border:1px solid var(--border);background:rgba(255,255,255,0.06);color:white;
+  font-family:'Outfit',sans-serif;font-size:13px;outline:none;resize:vertical;
+  margin-bottom:14px;transition:.2s;
+}
+.modal textarea:focus{border-color:var(--gold)}
+
 .empty{font-size:13px;color:var(--muted);padding:20px 0 4px;grid-column:1/-1}
 
 /* TOAST */
@@ -305,6 +340,20 @@ input::placeholder{color:var(--muted)}
     <div class="modal-row">
       <button class="btn" onclick="saveConfig()">Save &amp; Connect</button>
       <button class="btn btn-ghost" onclick="closeModal()">Maybe later</button>
+    </div>
+  </div>
+</div>
+
+<!-- NOTE MODAL -->
+<div id="note-overlay" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeNote()">
+  <div class="modal">
+    <h2 id="note-heading">Note</h2>
+    <p>Jot down anything — where you left off, who recommended it, thoughts…</p>
+    <textarea id="note-text" placeholder="Write your note…"></textarea>
+    <div class="modal-row">
+      <button class="btn" onclick="saveNote()">Save Note</button>
+      <button class="btn btn-ghost" onclick="closeNote()">Cancel</button>
+      <button class="btn btn-ghost" id="note-clear" onclick="clearNote()" style="margin-left:auto">Delete</button>
     </div>
   </div>
 </div>
@@ -639,6 +688,51 @@ async function nextStatus(id){
   await persistItems();
 }
 
+async function revertStatus(id){
+  const item = _items.find(i=>i.id===id);
+  if(!item || item.status!=='Watched') return;
+  item.status = 'Watching';
+  render();
+  await persistItems();
+  toast('Moved back to Watching','info');
+}
+
+/* NOTES */
+let _noteId = null;
+function openNote(id){
+  const item = _items.find(i=>i.id===id);
+  if(!item) return;
+  _noteId = id;
+  document.getElementById('note-heading').textContent = `Note — ${item.title}`;
+  document.getElementById('note-text').value = item.note || '';
+  document.getElementById('note-clear').style.display = item.note ? '' : 'none';
+  document.getElementById('note-overlay').style.display = 'flex';
+  setTimeout(()=>document.getElementById('note-text').focus(), 50);
+}
+function closeNote(){
+  document.getElementById('note-overlay').style.display = 'none';
+  _noteId = null;
+}
+async function saveNote(){
+  const item = _items.find(i=>i.id===_noteId);
+  if(!item){ closeNote(); return; }
+  const text = document.getElementById('note-text').value.trim();
+  if(text) item.note = text; else delete item.note;
+  closeNote();
+  render();
+  toast(text ? 'Note saved' : 'Note removed','ok');
+  await persistItems();
+}
+async function clearNote(){
+  document.getElementById('note-text').value = '';
+  await saveNote();
+}
+document.addEventListener('keydown',e=>{
+  if(document.getElementById('note-overlay').style.display !== 'flex') return;
+  if(e.key==='Escape') closeNote();
+  if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) saveNote();
+});
+
 async function deleteItem(id){
   _items = _items.filter(i=>i.id!==id);
   render();
@@ -647,12 +741,8 @@ async function deleteItem(id){
 }
 
 /* PLAY */
-function openPlay(title, type){
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  const isSeries = type && type.toLowerCase().includes('series');
-  window.open(isSeries
-    ? `https://v4.freemovies.autos/tv-show/${slug}`
-    : `https://v4.freemovies.autos/movie/${slug}`, '_blank');
+function openPlay(title){
+  window.open(`https://web.stremio.com/#/search?search=${encodeURIComponent(title.toLowerCase())}`, '_blank');
 }
 
 function ratingClass(r){
@@ -666,7 +756,8 @@ function ratingClass(r){
 /* RENDER */
 function createCard(item){
   const card = document.createElement('div');
-  card.className = 'card';
+  card.className = 'card' + (item.note ? ' has-note' : '');
+  card.onclick = ()=>openPlay(item.title);
 
   const img = document.createElement('img');
   img.className = 'poster';
@@ -678,8 +769,14 @@ function createCard(item){
   const circle = document.createElement('div');
   circle.className = 'play-circle';
   circle.textContent = '▶';
-  circle.onclick = ()=>openPlay(item.title, item.type);
+  circle.onclick = (e)=>{ e.stopPropagation(); openPlay(item.title); };
   play.appendChild(circle);
+
+  const noteBtn = document.createElement('button');
+  noteBtn.className = 'note-btn';
+  noteBtn.textContent = '✏️';
+  noteBtn.title = item.note ? 'Edit note' : 'Add note';
+  noteBtn.onclick = (e)=>{ e.stopPropagation(); openNote(item.id); };
 
   const badges = document.createElement('div');
   badges.className = 'badge-top';
@@ -710,6 +807,13 @@ function createCard(item){
     next.textContent = item.status==='To Watch' ? '▶ Start' : '✔ Done';
     next.onclick = (e)=>{ e.stopPropagation(); nextStatus(item.id); };
     footer.appendChild(next);
+  } else {
+    const back = document.createElement('button');
+    back.className = 'action-btn revert';
+    back.textContent = '↩ Revert';
+    back.title = 'Move back to Watching';
+    back.onclick = (e)=>{ e.stopPropagation(); revertStatus(item.id); };
+    footer.appendChild(back);
   }
 
   const del = document.createElement('button');
@@ -723,6 +827,14 @@ function createCard(item){
   card.appendChild(play);
   card.appendChild(badges);
   card.appendChild(content);
+  card.appendChild(noteBtn);
+  if(item.note){
+    noteBtn.removeAttribute('title');
+    const tip = document.createElement('div');
+    tip.className = 'note-tip';
+    tip.textContent = item.note;
+    card.appendChild(tip);
+  }
   return card;
 }
 
