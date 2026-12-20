@@ -301,6 +301,39 @@ input::placeholder{color:var(--muted)}
 }
 .modal textarea:focus{border-color:var(--gold)}
 
+/* COMPLETED LABELS */
+.expand-btn{
+  cursor:pointer;width:26px;height:26px;border-radius:8px;
+  border:1px solid var(--border);background:var(--glass);color:var(--muted);
+  font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;
+  transition:.2s;
+}
+.expand-btn:hover{color:var(--text);border-color:var(--border-bright)}
+.expand-btn.open{transform:rotate(180deg);color:var(--accent);border-color:var(--accent)}
+.labels{display:flex;flex-wrap:wrap;gap:8px}
+.watched-label{
+  cursor:pointer;font-family:'Outfit',sans-serif;font-size:12px;font-weight:500;
+  padding:6px 12px;border-radius:99px;border:1px solid var(--border);
+  background:rgba(255,255,255,.05);color:var(--text);transition:.2s;
+}
+.watched-label:hover{border-color:var(--accent);background:rgba(124,106,247,.18)}
+.watched-label.has-note{border-color:var(--gold)}
+.label-year{color:var(--muted);font-weight:400;margin-left:6px;font-size:11px}
+
+/* FILTERS */
+.filter-bar{display:flex;gap:8px;margin:-12px 0 24px;flex-wrap:wrap}
+.filter-btn{
+  cursor:pointer;font-family:'Outfit',sans-serif;font-size:12px;font-weight:600;
+  padding:7px 16px;border-radius:99px;border:1px solid var(--border);
+  background:var(--glass);color:var(--muted);transition:.2s;
+}
+.filter-btn:hover{color:var(--text);border-color:var(--border-bright)}
+.filter-btn.active{
+  color:white;border-color:var(--accent);
+  background:linear-gradient(135deg,rgba(124,106,247,.45),rgba(167,139,250,.3));
+}
+.filter-btn .fcount{opacity:.6;font-weight:400;margin-left:4px}
+
 .empty{font-size:13px;color:var(--muted);padding:20px 0 4px;grid-column:1/-1}
 
 /* TOAST */
@@ -391,6 +424,12 @@ input::placeholder{color:var(--muted)}
     <div id="autocomplete" class="autocomplete"></div>
   </div>
 
+  <div class="filter-bar" id="filter-bar">
+    <button class="filter-btn" data-filter="all">All<span class="fcount" id="fc-all"></span></button>
+    <button class="filter-btn" data-filter="movie">🎬 Movies<span class="fcount" id="fc-movie"></span></button>
+    <button class="filter-btn" data-filter="series">📺 Series<span class="fcount" id="fc-series"></span></button>
+  </div>
+
   <div class="section">
     <div class="section-header">
       <span class="section-icon">🎯</span>
@@ -413,9 +452,10 @@ input::placeholder{color:var(--muted)}
     <div class="section-header">
       <span class="section-icon">✔</span>
       <span class="section-title">Completed</span>
+      <button class="expand-btn" id="watched-toggle" onclick="toggleWatched()" title="Show cards">▾</button>
       <span class="count-pill" id="count-watched">0</span>
     </div>
-    <div id="watched" class="cards"></div>
+    <div id="watched" class="labels"></div>
   </div>
 </div>
 
@@ -838,6 +878,42 @@ function createCard(item){
   return card;
 }
 
+/* FILTERS */
+let _filter = localStorage.getItem('watchlist-filter') || 'all';
+
+function itemKind(item){
+  return (item.type||'').toLowerCase().includes('series') ? 'series' : 'movie';
+}
+
+document.getElementById('filter-bar').addEventListener('click',e=>{
+  const btn = e.target.closest('.filter-btn');
+  if(!btn) return;
+  _filter = btn.dataset.filter;
+  localStorage.setItem('watchlist-filter', _filter);
+  render();
+});
+
+let _watchedExpanded = false;
+function toggleWatched(){
+  _watchedExpanded = !_watchedExpanded;
+  render();
+}
+
+function createLabel(item){
+  const label = document.createElement('button');
+  label.className = 'watched-label' + (item.note ? ' has-note' : '');
+  label.textContent = item.title;
+  if(item.year){
+    const y = document.createElement('span');
+    y.className = 'label-year';
+    y.textContent = item.year;
+    label.appendChild(y);
+  }
+  if(item.note) label.title = item.note;
+  label.onclick = ()=>openPlay(item.title);
+  return label;
+}
+
 function render(){
   const cols = {
     'To Watch': document.getElementById('to-watch'),
@@ -847,9 +923,33 @@ function render(){
   const counts = {'To Watch':0,'Watching':0,'Watched':0};
   Object.values(cols).forEach(c=>c.innerHTML='');
 
-  _items.forEach(i=>{
+  const kindCounts = {all:0, movie:0, series:0};
+  _items.forEach(i=>{ kindCounts.all++; kindCounts[itemKind(i)]++; });
+  Object.keys(kindCounts).forEach(k=>{
+    document.getElementById('fc-'+k).textContent = kindCounts[k];
+  });
+  document.querySelectorAll('.filter-btn').forEach(b=>{
+    b.classList.toggle('active', b.dataset.filter===_filter);
+  });
+
+  cols['Watched'].className = _watchedExpanded ? 'cards' : 'labels';
+  const toggle = document.getElementById('watched-toggle');
+  toggle.classList.toggle('open', _watchedExpanded);
+  toggle.title = _watchedExpanded ? 'Show labels only' : 'Show cards';
+
+  const rank = i=> typeof i.rating==='number' ? i.rating : -1;
+  const filtered = _items.filter(i=>_filter==='all' || itemKind(i)===_filter);
+  const visible = [
+    ...filtered.filter(i=>i.status==='To Watch').sort((a,b)=>rank(b)-rank(a)),
+    ...filtered.filter(i=>i.status!=='To Watch')
+  ];
+
+  visible.forEach(i=>{
     const col = cols[i.status];
-    if(col){ col.appendChild(createCard(i)); counts[i.status]++; }
+    if(!col) return;
+    const collapsed = i.status==='Watched' && !_watchedExpanded;
+    col.appendChild(collapsed ? createLabel(i) : createCard(i));
+    counts[i.status]++;
   });
 
   document.getElementById('count-planned').textContent  = counts['To Watch'];
@@ -857,7 +957,9 @@ function render(){
   document.getElementById('count-watched').textContent  = counts['Watched'];
 
   Object.values(cols).forEach(c=>{
-    if(!c.children.length) c.innerHTML='<div class="empty">Nothing here yet</div>';
+    if(!c.children.length) c.innerHTML = `<div class="empty">${
+      _filter==='all' ? 'Nothing here yet' : `No ${_filter==='movie'?'movies':'series'} here`
+    }</div>`;
   });
 }
 
